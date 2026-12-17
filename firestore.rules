@@ -1,0 +1,585 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ── Primitives ──────────────────────────────────────────────────────────
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAuthorizedArchivist() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email is string;
+    }
+
+    function isOwnerUid(uid) {
+      return isAuthorizedArchivist() && request.auth.uid == uid;
+    }
+
+    function isStringBounded(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isStringListBounded(arr, maxItems, maxItemLen) {
+      return arr is list
+        && arr.size() <= maxItems
+        && (arr.size() == 0 || (arr[0] is string && arr[0].size() <= maxItemLen));
+    }
+
+    function isCustomFieldListBounded(arr, maxItems) {
+      return arr is list
+        && arr.size() <= maxItems
+        && (arr.size() == 0 || (
+          arr[0] is map
+          && arr[0].keys().hasAll(['id', 'label', 'value'])
+          && arr[0].keys().hasOnly(['id', 'label', 'value'])
+          && isStringBounded(arr[0].id, 1, 64)
+          && isStringBounded(arr[0].label, 1, 120)
+          && isStringBounded(arr[0].value, 0, 4000)
+        ));
+    }
+
+    function isRetrievedContextListBounded(arr, maxItems) {
+      return arr is list
+        && arr.size() <= maxItems
+        && (arr.size() == 0 || (
+          arr[0] is map
+          && arr[0].keys().hasAll(['type', 'id', 'title'])
+          && arr[0].keys().hasOnly(['type', 'id', 'title'])
+          && isStringBounded(arr[0].type, 1, 40)
+          && isStringBounded(arr[0].id, 1, 128)
+          && isStringBounded(arr[0].title, 1, 200)
+        ));
+    }
+
+    function isVariantListBounded(arr, maxItems) {
+      return arr is list
+        && arr.size() <= maxItems
+        && (arr.size() == 0 || (
+          arr[0] is map
+          && arr[0].keys().hasAll(['content', 'speakerCharacterId', 'speakerName', 'retrievedContext'])
+          && arr[0].keys().hasOnly(['content', 'speakerCharacterId', 'speakerName', 'retrievedContext'])
+          && isStringBounded(arr[0].content, 1, 20000)
+          && isStringBounded(arr[0].speakerCharacterId, 0, 128)
+          && isStringBounded(arr[0].speakerName, 1, 140)
+          && isRetrievedContextListBounded(arr[0].retrievedContext, 20)
+        ));
+    }
+
+    function isStoryMapLinkListBounded(arr, maxItems) {
+      return arr is list
+        && arr.size() <= maxItems
+        && (arr.size() == 0 || (
+          arr[0] is map
+          && arr[0].keys().hasAll(['id', 'fromId', 'toId', 'label'])
+          && arr[0].keys().hasOnly(['id', 'fromId', 'toId', 'label'])
+          && isStringBounded(arr[0].id, 1, 64)
+          && isStringBounded(arr[0].fromId, 1, 140)
+          && isStringBounded(arr[0].toId, 1, 140)
+          && isStringBounded(arr[0].label, 1, 80)
+        ));
+    }
+
+    function isStoryMapNodePosListBounded(arr, maxItems) {
+      return arr is list
+        && arr.size() <= maxItems
+        && (arr.size() == 0 || (
+          arr[0] is map
+          && arr[0].keys().hasAll(['nodeId', 'x', 'y'])
+          && arr[0].keys().hasOnly(['nodeId', 'x', 'y'])
+          && isStringBounded(arr[0].nodeId, 1, 140)
+          && arr[0].x is number
+          && arr[0].y is number
+        ));
+    }
+
+    // ── Entity Validation Blueprints ────────────────────────────────────────
+
+    function isValidUserSettings(data) {
+      return data.keys().hasAll([
+          'ownerId', 'provider', 'model', 'creativity', 'responseLength',
+          'roleplayStyle', 'memoryBehaviour', 'theme', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'provider', 'model', 'externalBaseUrl',
+          'externalKeyConfigured', 'externalKeyLast4', 'creativity',
+          'responseLength', 'roleplayStyle', 'memoryBehaviour',
+          'characterInstructions', 'customSystemInstructions', 'theme',
+          'customCharacterGroups', 'customLoreCategories',
+          'totalRequests', 'totalInputTokens', 'totalOutputTokens',
+          'estimatedCostUsd', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId == request.auth.uid
+        && isStringBounded(data.ownerId, 1, 128)
+        && data.provider in ['gemini', 'openai_compatible']
+        && isStringBounded(data.model, 1, 120)
+        && (!('externalBaseUrl' in data) || isStringBounded(data.externalBaseUrl, 0, 300))
+        && (!('externalKeyConfigured' in data) || data.externalKeyConfigured is bool)
+        && (!('externalKeyLast4' in data) || isStringBounded(data.externalKeyLast4, 0, 16))
+        && (data.creativity is number && data.creativity >= 0 && data.creativity <= 2)
+        && data.responseLength in ['concise', 'balanced', 'expansive', 'literary']
+        && data.roleplayStyle in ['immersive_prose', 'dialogue_driven', 'cinematic_action', 'gothic_literary']
+        && data.memoryBehaviour in ['strict_canon', 'adaptive_continuity', 'minimal_context']
+        && (!('characterInstructions' in data) || isStringBounded(data.characterInstructions, 0, 4000))
+        && (!('customSystemInstructions' in data) || isStringBounded(data.customSystemInstructions, 0, 6000))
+        && data.theme in ['dark', 'light']
+        && (!('customCharacterGroups' in data) || isStringListBounded(data.customCharacterGroups, 30, 80))
+        && (!('customLoreCategories' in data) || isStringListBounded(data.customLoreCategories, 30, 80))
+        && (!('totalRequests' in data) || (data.totalRequests is int && data.totalRequests >= 0))
+        && (!('totalInputTokens' in data) || (data.totalInputTokens is int && data.totalInputTokens >= 0))
+        && (!('totalOutputTokens' in data) || (data.totalOutputTokens is int && data.totalOutputTokens >= 0))
+        && (!('estimatedCostUsd' in data) || (data.estimatedCostUsd is number && data.estimatedCostUsd >= 0))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCharacter(data) {
+      return data.keys().hasAll(['ownerId', 'fullName', 'classification', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'ownerId', 'fullName', 'nicknames', 'age', 'gender', 'classification',
+          'tags', 'imageUrl', 'appearance', 'personality', 'behaviour',
+          'speechPatterns', 'backstory', 'abilitiesAndPowers',
+          'strengthsAndWeaknesses', 'relationships', 'likesAndDislikes',
+          'importantMemories', 'secrets', 'goalsAndMotivations',
+          'additionalNotes', 'firstGreeting', 'customFields', 'storyIds', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId == request.auth.uid
+        && isStringBounded(data.ownerId, 1, 128)
+        && isStringBounded(data.fullName, 1, 160)
+        && (!('nicknames' in data) || isStringBounded(data.nicknames, 0, 300))
+        && (!('age' in data) || isStringBounded(data.age, 0, 120))
+        && (!('gender' in data) || isStringBounded(data.gender, 0, 120))
+        && isStringBounded(data.classification, 1, 120)
+        && (!('tags' in data) || isStringListBounded(data.tags, 25, 60))
+        && (!('imageUrl' in data) || isStringBounded(data.imageUrl, 0, 350000))
+        && (!('appearance' in data) || isStringBounded(data.appearance, 0, 6000))
+        && (!('personality' in data) || isStringBounded(data.personality, 0, 6000))
+        && (!('behaviour' in data) || isStringBounded(data.behaviour, 0, 6000))
+        && (!('speechPatterns' in data) || isStringBounded(data.speechPatterns, 0, 6000))
+        && (!('backstory' in data) || isStringBounded(data.backstory, 0, 15000))
+        && (!('abilitiesAndPowers' in data) || isStringBounded(data.abilitiesAndPowers, 0, 8000))
+        && (!('strengthsAndWeaknesses' in data) || isStringBounded(data.strengthsAndWeaknesses, 0, 6000))
+        && (!('relationships' in data) || isStringBounded(data.relationships, 0, 8000))
+        && (!('likesAndDislikes' in data) || isStringBounded(data.likesAndDislikes, 0, 6000))
+        && (!('importantMemories' in data) || isStringBounded(data.importantMemories, 0, 8000))
+        && (!('secrets' in data) || isStringBounded(data.secrets, 0, 6000))
+        && (!('goalsAndMotivations' in data) || isStringBounded(data.goalsAndMotivations, 0, 6000))
+        && (!('additionalNotes' in data) || isStringBounded(data.additionalNotes, 0, 8000))
+        && (!('firstGreeting' in data) || isStringBounded(data.firstGreeting, 0, 6000))
+        && (!('customFields' in data) || isCustomFieldListBounded(data.customFields, 30))
+        && (!('storyIds' in data) || isStringListBounded(data.storyIds, 30, 128))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPersona(data) {
+      return data.keys().hasAll(['ownerId', 'name', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'ownerId', 'name', 'summary', 'appearance', 'abilities',
+          'createdAt', 'updatedAt'
+        ])
+        && data.ownerId == request.auth.uid
+        && isStringBounded(data.ownerId, 1, 128)
+        && isStringBounded(data.name, 1, 120)
+        && (!('summary' in data) || isStringBounded(data.summary, 0, 2000))
+        && (!('appearance' in data) || isStringBounded(data.appearance, 0, 2000))
+        && (!('abilities' in data) || isStringBounded(data.abilities, 0, 2000))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStoryWorld(data) {
+      return data.keys().hasAll(['ownerId', 'title', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'ownerId', 'title', 'genre', 'description', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId == request.auth.uid
+        && isStringBounded(data.ownerId, 1, 128)
+        && isStringBounded(data.title, 1, 140)
+        && (!('genre' in data) || isStringBounded(data.genre, 0, 80))
+        && (!('description' in data) || isStringBounded(data.description, 0, 1000))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStoryMap(data) {
+      return data.keys().hasAll(['ownerId', 'title', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'ownerId', 'title', 'description', 'storylineId', 'storyId', 'characterIds',
+          'loreIds', 'storylineIds', 'customLinks', 'nodePositions',
+          'createdAt', 'updatedAt'
+        ])
+        && data.ownerId == request.auth.uid
+        && isStringBounded(data.ownerId, 1, 128)
+        && isStringBounded(data.title, 1, 160)
+        && (!('description' in data) || isStringBounded(data.description, 0, 1500))
+        && (!('storylineId' in data) || isStringBounded(data.storylineId, 0, 128))
+        && (!('storyId' in data) || isStringBounded(data.storyId, 0, 128))
+        && (!('characterIds' in data) || isStringListBounded(data.characterIds, 60, 128))
+        && (!('loreIds' in data) || isStringListBounded(data.loreIds, 80, 128))
+        && (!('storylineIds' in data) || isStringListBounded(data.storylineIds, 60, 128))
+        && (!('customLinks' in data) || isStoryMapLinkListBounded(data.customLinks, 120))
+        && (!('nodePositions' in data) || isStoryMapNodePosListBounded(data.nodePositions, 200))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLoreEntry(data) {
+      return data.keys().hasAll(['ownerId', 'title', 'category', 'isCanon', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'ownerId', 'title', 'category', 'description', 'imageUrl', 'tags',
+          'relatedCharacterIds', 'relatedLocationIds', 'relatedLoreIds',
+          'additionalNotes', 'isCanon', 'storyIds', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId == request.auth.uid
+        && isStringBounded(data.ownerId, 1, 128)
+        && isStringBounded(data.title, 1, 200)
+        && isStringBounded(data.category, 1, 120)
+        && (!('description' in data) || isStringBounded(data.description, 0, 25000))
+        && (!('imageUrl' in data) || isStringBounded(data.imageUrl, 0, 350000))
+        && (!('tags' in data) || isStringListBounded(data.tags, 25, 60))
+        && (!('relatedCharacterIds' in data) || isStringListBounded(data.relatedCharacterIds, 30, 128))
+        && (!('relatedLocationIds' in data) || isStringListBounded(data.relatedLocationIds, 30, 128))
+        && (!('relatedLoreIds' in data) || isStringListBounded(data.relatedLoreIds, 30, 128))
+        && (!('additionalNotes' in data) || isStringBounded(data.additionalNotes, 0, 10000))
+        && data.isCanon is bool
+        && (!('storyIds' in data) || isStringListBounded(data.storyIds, 30, 128))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStoryline(data) {
+      return data.keys().hasAll(['ownerId', 'title', 'kind', 'continuity', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'ownerId', 'title', 'kind', 'continuity', 'parentStorylineId',
+          'chronologyOrder', 'eraOrDate', 'summary', 'content', 'status',
+          'tags', 'referencedCharacterIds', 'referencedLoreIds',
+          'storyIds', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId == request.auth.uid
+        && isStringBounded(data.ownerId, 1, 128)
+        && isStringBounded(data.title, 1, 200)
+        && data.kind in [
+          'Main Storyline', 'Story Arc', 'Chapter', 'Scene', 'Character Arc',
+          'Important Event', 'Timeline Milestone', 'Alternative Universe',
+          'Non-Canon Scenario', 'Plot Note'
+        ]
+        && data.continuity in ['canon', 'non-canon']
+        && (!('parentStorylineId' in data) || isStringBounded(data.parentStorylineId, 0, 128))
+        && (!('chronologyOrder' in data) || data.chronologyOrder is int)
+        && (!('eraOrDate' in data) || isStringBounded(data.eraOrDate, 0, 120))
+        && (!('summary' in data) || isStringBounded(data.summary, 0, 4000))
+        && (!('content' in data) || isStringBounded(data.content, 0, 25000))
+        && data.status in ['Active', 'Draft', 'Completed', 'Archived']
+        && (!('tags' in data) || isStringListBounded(data.tags, 25, 60))
+        && (!('referencedCharacterIds' in data) || isStringListBounded(data.referencedCharacterIds, 30, 128))
+        && (!('referencedLoreIds' in data) || isStringListBounded(data.referencedLoreIds, 30, 128))
+        && (!('storyIds' in data) || isStringListBounded(data.storyIds, 30, 128))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidConversation(data) {
+      return data.keys().hasAll([
+          'ownerId', 'title', 'characterIds', 'continuity',
+          'archived', 'messageCount', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'title', 'characterIds', 'storylineId', 'storyId', 'continuity',
+          'scenarioTitle', 'scenarioPrompt', 'memorySummary', 'pinnedFacts',
+          'activeLoreIds', 'userPersonaName', 'userPersonaSummary',
+          'archived', 'messageCount', 'lastMessagePreview',
+          'createdAt', 'updatedAt'
+        ])
+        && data.ownerId == request.auth.uid
+        && isStringBounded(data.ownerId, 1, 128)
+        && isStringBounded(data.title, 1, 200)
+        && isStringListBounded(data.characterIds, 10, 128)
+        && data.characterIds.size() >= 1
+        && (!('storylineId' in data) || isStringBounded(data.storylineId, 0, 128))
+        && (!('storyId' in data) || isStringBounded(data.storyId, 0, 128))
+        && data.continuity in ['canon', 'non-canon']
+        && (!('scenarioTitle' in data) || isStringBounded(data.scenarioTitle, 0, 200))
+        && (!('scenarioPrompt' in data) || isStringBounded(data.scenarioPrompt, 0, 8000))
+        && (!('memorySummary' in data) || isStringBounded(data.memorySummary, 0, 12000))
+        && (!('pinnedFacts' in data) || isStringListBounded(data.pinnedFacts, 40, 400))
+        && (!('activeLoreIds' in data) || isStringListBounded(data.activeLoreIds, 40, 128))
+        && (!('userPersonaName' in data) || isStringBounded(data.userPersonaName, 0, 120))
+        && (!('userPersonaSummary' in data) || isStringBounded(data.userPersonaSummary, 0, 2000))
+        && data.archived is bool
+        && (data.messageCount is int && data.messageCount >= 0)
+        && (!('lastMessagePreview' in data) || isStringBounded(data.lastMessagePreview, 0, 300))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidChatMessage(data, conversationId) {
+      return data.keys().hasAll([
+          'ownerId', 'conversationId', 'role', 'speakerName', 'content', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'conversationId', 'role', 'speakerCharacterId',
+          'speakerName', 'content', 'retrievedContext', 'variants',
+          'activeVariantIndex', 'createdAt'
+        ])
+        && data.ownerId == request.auth.uid
+        && isStringBounded(data.ownerId, 1, 128)
+        && data.conversationId == conversationId
+        && data.role in ['user', 'assistant', 'system']
+        && (!('speakerCharacterId' in data) || isStringBounded(data.speakerCharacterId, 0, 128))
+        && isStringBounded(data.speakerName, 1, 140)
+        && isStringBounded(data.content, 1, 20000)
+        && (!('retrievedContext' in data) || isRetrievedContextListBounded(data.retrievedContext, 20))
+        && (!('variants' in data) || isVariantListBounded(data.variants, 15))
+        && (!('activeVariantIndex' in data) || (data.activeVariantIndex is int && data.activeVariantIndex >= 0 && data.activeVariantIndex < 15))
+        && data.createdAt is timestamp;
+    }
+
+    // ── Collection Rules ────────────────────────────────────────────────────
+
+    match /userSettings/{userId} {
+      allow get: if isValidId(userId) && isOwnerUid(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isOwnerUid(userId)
+        && isValidUserSettings(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isOwnerUid(userId)
+        && isValidUserSettings(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'provider', 'model', 'externalBaseUrl', 'externalKeyConfigured',
+          'externalKeyLast4', 'creativity', 'responseLength', 'roleplayStyle',
+          'memoryBehaviour', 'characterInstructions', 'customSystemInstructions',
+          'theme', 'customCharacterGroups', 'customLoreCategories',
+          'totalRequests', 'totalInputTokens', 'totalOutputTokens',
+          'estimatedCostUsd', 'updatedAt'
+        ]);
+      allow delete: if isValidId(userId) && isOwnerUid(userId);
+    }
+
+    match /characters/{characterId} {
+      allow get: if isValidId(characterId) && isAuthorizedArchivist() && existing().ownerId == request.auth.uid;
+      allow list: if isAuthorizedArchivist() && resource.data.ownerId == request.auth.uid;
+      allow create: if isValidId(characterId)
+        && isAuthorizedArchivist()
+        && isValidCharacter(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(characterId)
+        && isAuthorizedArchivist()
+        && existing().ownerId == request.auth.uid
+        && isValidCharacter(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'fullName', 'nicknames', 'age', 'gender', 'classification', 'tags',
+          'imageUrl', 'appearance', 'personality', 'behaviour', 'speechPatterns',
+          'backstory', 'abilitiesAndPowers', 'strengthsAndWeaknesses',
+          'relationships', 'likesAndDislikes', 'importantMemories', 'secrets',
+          'goalsAndMotivations', 'additionalNotes', 'firstGreeting', 'customFields', 'storyIds', 'updatedAt'
+        ]);
+      allow delete: if isValidId(characterId) && isAuthorizedArchivist() && existing().ownerId == request.auth.uid;
+    }
+
+    match /personas/{personaId} {
+      allow get: if isValidId(personaId) && isAuthorizedArchivist() && existing().ownerId == request.auth.uid;
+      allow list: if isAuthorizedArchivist() && resource.data.ownerId == request.auth.uid;
+      allow create: if isValidId(personaId)
+        && isAuthorizedArchivist()
+        && isValidUserPersona(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(personaId)
+        && isAuthorizedArchivist()
+        && existing().ownerId == request.auth.uid
+        && isValidUserPersona(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'summary', 'appearance', 'abilities', 'updatedAt'
+        ]);
+      allow delete: if isValidId(personaId) && isAuthorizedArchivist() && existing().ownerId == request.auth.uid;
+    }
+
+    match /storyWorlds/{storyId} {
+      allow get: if isValidId(storyId) && isAuthorizedArchivist() && existing().ownerId == request.auth.uid;
+      allow list: if isAuthorizedArchivist() && resource.data.ownerId == request.auth.uid;
+      allow create: if isValidId(storyId)
+        && isAuthorizedArchivist()
+        && isValidStoryWorld(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(storyId)
+        && isAuthorizedArchivist()
+        && existing().ownerId == request.auth.uid
+        && isValidStoryWorld(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'genre', 'description', 'updatedAt'
+        ]);
+      allow delete: if isValidId(storyId) && isAuthorizedArchivist() && existing().ownerId == request.auth.uid;
+    }
+
+    match /storyMaps/{mapId} {
+      allow get: if isValidId(mapId) && isAuthorizedArchivist() && existing().ownerId == request.auth.uid;
+      allow list: if isAuthorizedArchivist() && resource.data.ownerId == request.auth.uid;
+      allow create: if isValidId(mapId)
+        && isAuthorizedArchivist()
+        && isValidStoryMap(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(mapId)
+        && isAuthorizedArchivist()
+        && existing().ownerId == request.auth.uid
+        && isValidStoryMap(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'description', 'storylineId', 'storyId', 'characterIds', 'loreIds',
+          'storylineIds', 'customLinks', 'nodePositions', 'updatedAt'
+        ]);
+      allow delete: if isValidId(mapId) && isAuthorizedArchivist() && existing().ownerId == request.auth.uid;
+    }
+
+    match /lore/{loreId} {
+      allow get: if isValidId(loreId) && isAuthorizedArchivist() && existing().ownerId == request.auth.uid;
+      allow list: if isAuthorizedArchivist() && resource.data.ownerId == request.auth.uid;
+      allow create: if isValidId(loreId)
+        && isAuthorizedArchivist()
+        && isValidLoreEntry(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(loreId)
+        && isAuthorizedArchivist()
+        && existing().ownerId == request.auth.uid
+        && isValidLoreEntry(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'category', 'description', 'imageUrl', 'tags',
+          'relatedCharacterIds', 'relatedLocationIds', 'relatedLoreIds',
+          'additionalNotes', 'isCanon', 'storyIds', 'updatedAt'
+        ]);
+      allow delete: if isValidId(loreId) && isAuthorizedArchivist() && existing().ownerId == request.auth.uid;
+    }
+
+    match /storylines/{storylineId} {
+      allow get: if isValidId(storylineId) && isAuthorizedArchivist() && existing().ownerId == request.auth.uid;
+      allow list: if isAuthorizedArchivist() && resource.data.ownerId == request.auth.uid;
+      allow create: if isValidId(storylineId)
+        && isAuthorizedArchivist()
+        && isValidStoryline(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(storylineId)
+        && isAuthorizedArchivist()
+        && existing().ownerId == request.auth.uid
+        && isValidStoryline(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'kind', 'continuity', 'parentStorylineId', 'chronologyOrder',
+          'eraOrDate', 'summary', 'content', 'status', 'tags',
+          'referencedCharacterIds', 'referencedLoreIds', 'storyIds', 'updatedAt'
+        ]);
+      allow delete: if isValidId(storylineId) && isAuthorizedArchivist() && existing().ownerId == request.auth.uid;
+    }
+
+    match /conversations/{conversationId} {
+      allow get: if isValidId(conversationId) && isAuthorizedArchivist() && existing().ownerId == request.auth.uid;
+      allow list: if isAuthorizedArchivist() && resource.data.ownerId == request.auth.uid;
+      allow create: if isValidId(conversationId)
+        && isAuthorizedArchivist()
+        && isValidConversation(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(conversationId)
+        && isAuthorizedArchivist()
+        && existing().ownerId == request.auth.uid
+        && isValidConversation(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'characterIds', 'storylineId', 'storyId', 'continuity',
+          'scenarioTitle', 'scenarioPrompt', 'memorySummary', 'pinnedFacts',
+          'activeLoreIds', 'userPersonaName', 'userPersonaSummary',
+          'archived', 'messageCount', 'lastMessagePreview', 'updatedAt'
+        ]);
+      allow delete: if isValidId(conversationId) && isAuthorizedArchivist() && existing().ownerId == request.auth.uid;
+
+      match /messages/{messageId} {
+        allow get: if isValidId(conversationId)
+          && isValidId(messageId)
+          && isAuthorizedArchivist()
+          && existing().ownerId == request.auth.uid
+          && exists(/databases/$(database)/documents/conversations/$(conversationId))
+          && get(/databases/$(database)/documents/conversations/$(conversationId)).data.ownerId == request.auth.uid;
+        allow list: if isValidId(conversationId)
+          && isAuthorizedArchivist()
+          && resource.data.ownerId == request.auth.uid
+          && exists(/databases/$(database)/documents/conversations/$(conversationId))
+          && get(/databases/$(database)/documents/conversations/$(conversationId)).data.ownerId == request.auth.uid;
+        allow create: if isValidId(conversationId)
+          && isValidId(messageId)
+          && isAuthorizedArchivist()
+          && isValidChatMessage(incoming(), conversationId)
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/conversations/$(conversationId))
+          && get(/databases/$(database)/documents/conversations/$(conversationId)).data.ownerId == request.auth.uid;
+        allow update: if isValidId(conversationId)
+          && isValidId(messageId)
+          && isAuthorizedArchivist()
+          && existing().ownerId == request.auth.uid
+          && isValidChatMessage(incoming(), conversationId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().conversationId == existing().conversationId
+          && incoming().role == existing().role
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'content', 'speakerCharacterId', 'speakerName',
+            'retrievedContext', 'variants', 'activeVariantIndex'
+          ])
+          && exists(/databases/$(database)/documents/conversations/$(conversationId))
+          && get(/databases/$(database)/documents/conversations/$(conversationId)).data.ownerId == request.auth.uid;
+        allow delete: if isValidId(conversationId)
+          && isValidId(messageId)
+          && isAuthorizedArchivist()
+          && existing().ownerId == request.auth.uid
+          && exists(/databases/$(database)/documents/conversations/$(conversationId))
+          && get(/databases/$(database)/documents/conversations/$(conversationId)).data.ownerId == request.auth.uid;
+      }
+    }
+  }
+}

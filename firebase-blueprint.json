@@ -1,0 +1,269 @@
+{
+  "entities": {
+    "UserSettings": {
+      "title": "UserSettings",
+      "description": "Private configuration for AI roleplay behaviour, model selection, custom instructions, theme, and custom categories.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "provider": { "type": "string", "enum": ["gemini", "openai_compatible"] },
+        "model": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "externalBaseUrl": { "type": "string", "maxLength": 300 },
+        "externalKeyConfigured": { "type": "boolean" },
+        "externalKeyLast4": { "type": "string", "maxLength": 16 },
+        "creativity": { "type": "number" },
+        "responseLength": { "type": "string", "enum": ["concise", "balanced", "expansive", "literary"] },
+        "roleplayStyle": { "type": "string", "enum": ["immersive_prose", "dialogue_driven", "cinematic_action", "gothic_literary"] },
+        "memoryBehaviour": { "type": "string", "enum": ["strict_canon", "adaptive_continuity", "minimal_context"] },
+        "characterInstructions": { "type": "string", "maxLength": 4000 },
+        "customSystemInstructions": { "type": "string", "maxLength": 6000 },
+        "theme": { "type": "string", "enum": ["dark", "light"] },
+        "customCharacterGroups": { "type": "array" },
+        "customLoreCategories": { "type": "array" },
+        "totalRequests": { "type": "integer" },
+        "totalInputTokens": { "type": "integer" },
+        "totalOutputTokens": { "type": "integer" },
+        "estimatedCostUsd": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "provider",
+        "model",
+        "creativity",
+        "responseLength",
+        "roleplayStyle",
+        "memoryBehaviour",
+        "theme",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Character": {
+      "title": "Character",
+      "description": "Detailed fictional character profile with personality, speech patterns, lore traits, and custom fields.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "fullName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "nicknames": { "type": "string", "maxLength": 300 },
+        "age": { "type": "string", "maxLength": 120 },
+        "gender": { "type": "string", "maxLength": 120 },
+        "classification": { "type": "string", "maxLength": 120 },
+        "tags": { "type": "array" },
+        "imageUrl": { "type": "string", "maxLength": 350000 },
+        "appearance": { "type": "string", "maxLength": 6000 },
+        "personality": { "type": "string", "maxLength": 6000 },
+        "behaviour": { "type": "string", "maxLength": 6000 },
+        "speechPatterns": { "type": "string", "maxLength": 6000 },
+        "backstory": { "type": "string", "maxLength": 15000 },
+        "abilitiesAndPowers": { "type": "string", "maxLength": 8000 },
+        "strengthsAndWeaknesses": { "type": "string", "maxLength": 6000 },
+        "relationships": { "type": "string", "maxLength": 8000 },
+        "likesAndDislikes": { "type": "string", "maxLength": 6000 },
+        "importantMemories": { "type": "string", "maxLength": 8000 },
+        "secrets": { "type": "string", "maxLength": 6000 },
+        "goalsAndMotivations": { "type": "string", "maxLength": 6000 },
+        "additionalNotes": { "type": "string", "maxLength": 8000 },
+        "firstGreeting": { "type": "string", "maxLength": 6000 },
+        "customFields": { "type": "array" },
+        "storyIds": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "fullName", "classification", "createdAt", "updatedAt"]
+    },
+    "UserPersona": {
+      "title": "UserPersona",
+      "description": "Reusable roleplay persona created by the user for consistent chat sessions.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "summary": { "type": "string", "maxLength": 2000 },
+        "appearance": { "type": "string", "maxLength": 2000 },
+        "abilities": { "type": "string", "maxLength": 2000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "createdAt", "updatedAt"]
+    },
+    "LoreEntry": {
+      "title": "LoreEntry",
+      "description": "Independent worldbuilding archive entry for history, locations, magic systems, factions, and rules.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 25000 },
+        "imageUrl": { "type": "string", "maxLength": 350000 },
+        "tags": { "type": "array" },
+        "relatedCharacterIds": { "type": "array" },
+        "relatedLocationIds": { "type": "array" },
+        "relatedLoreIds": { "type": "array" },
+        "additionalNotes": { "type": "string", "maxLength": 10000 },
+        "isCanon": { "type": "boolean" },
+        "storyIds": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "category", "isCanon", "createdAt", "updatedAt"]
+    },
+    "Storyline": {
+      "title": "Storyline",
+      "description": "Storyline entry covering main canon, arcs, chapters, timelines, AUs, and plot notes.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "Main Storyline",
+            "Story Arc",
+            "Chapter",
+            "Scene",
+            "Character Arc",
+            "Important Event",
+            "Timeline Milestone",
+            "Alternative Universe",
+            "Non-Canon Scenario",
+            "Plot Note"
+          ]
+        },
+        "continuity": { "type": "string", "enum": ["canon", "non-canon"] },
+        "parentStorylineId": { "type": "string", "maxLength": 128 },
+        "chronologyOrder": { "type": "integer" },
+        "eraOrDate": { "type": "string", "maxLength": 120 },
+        "summary": { "type": "string", "maxLength": 4000 },
+        "content": { "type": "string", "maxLength": 25000 },
+        "status": { "type": "string", "enum": ["Active", "Draft", "Completed", "Archived"] },
+        "tags": { "type": "array" },
+        "referencedCharacterIds": { "type": "array" },
+        "referencedLoreIds": { "type": "array" },
+        "storyIds": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "kind", "continuity", "status", "createdAt", "updatedAt"]
+    },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "An isolated AI roleplay session with selected characters, scenario, continuity mode, and chat-specific memory.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "characterIds": { "type": "array" },
+        "storylineId": { "type": "string", "maxLength": 128 },
+        "storyId": { "type": "string", "maxLength": 128 },
+        "continuity": { "type": "string", "enum": ["canon", "non-canon"] },
+        "scenarioTitle": { "type": "string", "maxLength": 200 },
+        "scenarioPrompt": { "type": "string", "maxLength": 8000 },
+        "memorySummary": { "type": "string", "maxLength": 12000 },
+        "pinnedFacts": { "type": "array" },
+        "activeLoreIds": { "type": "array" },
+        "userPersonaName": { "type": "string", "maxLength": 120 },
+        "userPersonaSummary": { "type": "string", "maxLength": 2000 },
+        "archived": { "type": "boolean" },
+        "messageCount": { "type": "integer" },
+        "lastMessagePreview": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "characterIds", "continuity", "archived", "messageCount", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "A single dialogue or narrative turn inside an isolated roleplay conversation.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "conversationId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "role": { "type": "string", "enum": ["user", "assistant", "system"] },
+        "speakerCharacterId": { "type": "string", "maxLength": 128 },
+        "speakerName": { "type": "string", "maxLength": 140 },
+        "content": { "type": "string", "minLength": 1, "maxLength": 20000 },
+        "retrievedContext": { "type": "array" },
+        "variants": { "type": "array" },
+        "activeVariantIndex": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "conversationId", "role", "speakerName", "content", "createdAt"]
+    },
+    "StoryMap": {
+      "title": "StoryMap",
+      "description": "Per-story visual relationship and lore map scoping specific characters, lore, storylines, custom links, and layout coordinates.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 1500 },
+        "storylineId": { "type": "string", "maxLength": 128 },
+        "storyId": { "type": "string", "maxLength": 128 },
+        "characterIds": { "type": "array" },
+        "loreIds": { "type": "array" },
+        "storylineIds": { "type": "array" },
+        "customLinks": { "type": "array" },
+        "nodePositions": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "createdAt", "updatedAt"]
+    },
+    "StoryWorld": {
+      "title": "StoryWorld",
+      "description": "Named story or universe workspace used to group and isolate characters, lore, storylines, maps, and roleplay chats.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "genre": { "type": "string", "maxLength": 80 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/userSettings/{userId}": {
+      "schema": { "$ref": "#/entities/UserSettings" },
+      "description": "Single-user AI, theme, and custom category preferences."
+    },
+    "/characters/{characterId}": {
+      "schema": { "$ref": "#/entities/Character" },
+      "description": "Private character archive profiles."
+    },
+    "/lore/{loreId}": {
+      "schema": { "$ref": "#/entities/LoreEntry" },
+      "description": "Private worldbuilding lore entries."
+    },
+    "/storylines/{storylineId}": {
+      "schema": { "$ref": "#/entities/Storyline" },
+      "description": "Private storylines, arcs, timelines, and non-canon scenarios."
+    },
+    "/conversations/{conversationId}": {
+      "schema": { "$ref": "#/entities/Conversation" },
+      "description": "Private roleplay conversations with isolated memory."
+    },
+    "/conversations/{conversationId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Ordered turns for a specific roleplay conversation."
+    },
+    "/personas/{personaId}": {
+      "schema": { "$ref": "#/entities/UserPersona" },
+      "description": "Saved reusable user roleplay personas."
+    },
+    "/storyMaps/{mapId}": {
+      "schema": { "$ref": "#/entities/StoryMap" },
+      "description": "Isolated visual relationship and lore maps for individual stories."
+    },
+    "/storyWorlds/{storyId}": {
+      "schema": { "$ref": "#/entities/StoryWorld" },
+      "description": "Private story/universe workspaces for organizing separate roleplays and settings."
+    }
+  }
+}

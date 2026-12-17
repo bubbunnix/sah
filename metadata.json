@@ -1,0 +1,8 @@
+{
+  "name": "The World Archives",
+  "description": "An AI-powered worldbuilding archive and character roleplay platform where every user maintains their own private universe, lore, storylines, and continuity-aware AI conversations.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
